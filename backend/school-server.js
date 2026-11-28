@@ -69,9 +69,9 @@ async function loadLiveRaw(){
 }
 async function readLiveSnapshots(){const now=Date.now();if(liveCache&&now-liveCacheAt<2500)return liveCache;if(livePending)return livePending;livePending=loadLiveRaw().then(value=>{liveCache=value;liveCacheAt=Date.now();return value}).finally(()=>{livePending=null});return livePending}
 const linkedSchoolAdmin=user=>{
-  if(user?.metadata?.schoolAdmin!==true)return false;
+  if(!user||String(user.id)!==String(user.school_admin_user_id))return false;
   if(user.role==='school_admin')return true;
-  return ['company_admin','company_user'].includes(user.role)&&String(user.id)===String(user.school_admin_user_id);
+  return ['company_admin','company_user'].includes(user.role)&&user.metadata?.schoolAdmin===true;
 };
 
 async function schoolAuth(req,res,next){
