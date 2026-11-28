@@ -302,7 +302,7 @@ app.post('/api/auth/login', async (req,res)=>{
     const {rows}=await pool.query('SELECT * FROM auth_users WHERE lower(email)=lower($1) LIMIT 1',[email]); const u=rows[0];
     if(!u||!verifyPassword(password,u.password_hash)){loginFailureLimiter.recordFailure(req,email);logLoginFailure(req,email,'invalid_credentials');return res.status(401).json({error:'invalid_credentials'});}
     if(String(u.status).toLowerCase()!=='active')return res.status(403).json({error:'account_disabled'});
-    if(u.role==='school_admin'||u.metadata?.schoolAdmin===true)return res.status(403).json({error:'school_portal_login_required',message:'Use the School Bus sign-in page for this account.'});
+    if(u.role==='school_admin')return res.status(403).json({error:'school_portal_login_required',message:'Use the School Bus sign-in page for this account.'});
     const assigned=(await pool.query('SELECT app_role FROM auth_user_app_roles WHERE user_id=$1 ORDER BY app_role',[u.id])).rows.map(row=>row.app_role);
     const activeRole=defaultAppRole(u.role,assigned);if(!activeRole)return res.status(403).json({error:'no_app_role_assigned'});
     loginFailureLimiter.clearFailures(req,email);
