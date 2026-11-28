@@ -599,10 +599,10 @@ function SchoolAccountsPage({ companies, usersByCompany }) {
     }
   };
   useEffect(() => { void load(); }, []);
-  useEffect(() => { if (!availableCompanies.some(company => String(company.id) === companyId)) setCompanyId(String(availableCompanies[0]?.id || "")); }, [availableCompanies, companyId]);
   const accountRows = Array.isArray(accounts) ? accounts : [];
   const accountByCompany = new globalThis.Map(accountRows.map(account => [String(account.companyId), account]));
   const availableCompanies = activeCompanies.filter(company => !accountByCompany.has(String(company.id)));
+  useEffect(() => { if (!availableCompanies.some(company => String(company.id) === companyId)) setCompanyId(String(availableCompanies[0]?.id || "")); }, [availableCompanies, companyId]);
   const selectedCompany = activeCompanies.find(company => String(company.id) === companyId);
   const linkedUsers = useMemo(() => {
     const rows = selectedCompany && usersByCompany && Array.isArray(usersByCompany[selectedCompany.name]) ? usersByCompany[selectedCompany.name] : [];
