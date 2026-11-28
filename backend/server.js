@@ -1194,7 +1194,9 @@ app.put('/api/users/:id',requireAuth,manageUsers,async(req,res)=>{
     }
     const name=cleanString(req.body.name),email=cleanString(req.body.email).toLowerCase(),password=String(req.body.password||'');
     if(!name||!email.includes('@')||(password&&password.length<12)){await client.query('ROLLBACK');return res.status(400).json({error:'Check name, email and password (minimum 12 characters).'})}
-    const r=await client.query(`UPDATE auth_users SET name=$1,email=$2,role=$3,status=$4,password_hash=$5,metadata=$7::jsonb,updated_at=NOW() WHERE id=$6 RETURNING ${userFields}`,[name,email,role,status,password?hashPassword(password):u.password_hash,u.id,JSON.stringify(cleanMetadata(req.body.metadata))]);
+    const metadata=cleanMetadata(req.body.metadata);
+    if(u.metadata?.schoolAdmin===true)metadata.schoolAdmin=true;
+    const r=await client.query(`UPDATE auth_users SET name=$1,email=$2,role=$3,status=$4,password_hash=$5,metadata=$7::jsonb,updated_at=NOW() WHERE id=$6 RETURNING ${userFields}`,[name,email,role,status,password?hashPassword(password):u.password_hash,u.id,JSON.stringify(metadata)]);
     if(role!==u.role)await client.query("INSERT INTO audit_events(company_id,user_id,action,entity_type,entity_id,detail) VALUES($1,$2,'user_role_changed','auth_user',$3,$4::jsonb)",[u.company_id,req.user.id,String(u.id),JSON.stringify({from:u.role,to:role})]);
     if(password||status!=='active'||role!==u.role)await client.query('DELETE FROM auth_sessions WHERE user_id=$1',[u.id]);
     await client.query('COMMIT');res.json(r.rows[0]);
