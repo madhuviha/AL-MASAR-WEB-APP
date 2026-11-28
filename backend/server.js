@@ -1118,6 +1118,45 @@ app.get('/api/reports/:type',requireAuth,async(req,res)=>{
   }catch(e){console.error('Report failed',e.message);res.status(502).json({error:'Tracking history is unavailable. Check the tracking service and try again.'})}
 });
 
+app.get('/api/school/accounts',requireAuth,requireSuper,async(_req,res)=>{
+  try{
+    const rows=(await pool.query(`SELECT sa.company_id AS "companyId",sa.display_name AS "schoolName",sa.status,
+      sa.created_at AS "createdAt",u.id AS "adminUserId",u.name AS "adminName",u.email AS "adminEmail"
+      FROM school_accounts sa LEFT JOIN auth_users u ON u.id=sa.admin_user_id ORDER BY sa.display_name`)).rows;
+    res.set('Cache-Control','no-store').json(rows);
+  }catch(error){console.error('School account list failed:',error.message);res.status(503).json({error:'school_accounts_unavailable'})}
+});
+app.post('/api/school/accounts',requireAuth,requireSuper,async(req,res)=>{
+  const companyId=Number(req.body?.companyId),adminUserId=Number(req.body?.adminUserId),schoolName=cleanString(req.body?.schoolName);
+  if(!Number.isSafeInteger(companyId)||companyId<1||!Number.isSafeInteger(adminUserId)||adminUserId<1||!schoolName||schoolName.length>160)
+    return res.status(400).json({error:'school_company_existing_user_and_name_required'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const company=(await client.query("SELECT id,status FROM companies WHERE id=$1 FOR UPDATE",[companyId])).rows[0];
+    if(!company||company.status!=='active'){await client.query('ROLLBACK');return res.status(404).json({error:'active_company_not_found'})}
+    if((await client.query('SELECT 1 FROM school_accounts WHERE company_id=$1',[companyId])).rowCount){
+      await client.query('ROLLBACK');return res.status(409).json({error:'school_account_already_exists'});
+    }
+    const user=(await client.query(`SELECT id,name,email,role,status FROM auth_users
+      WHERE id=$1 AND company_id=$2 AND role IN ('company_admin','company_user') AND status='active'
+        AND COALESCE(metadata->>'deleted','false')<>'true' FOR UPDATE`,[adminUserId,companyId])).rows[0];
+    if(!user){await client.query('ROLLBACK');return res.status(404).json({error:'active_company_user_not_found'})}
+    await client.query("UPDATE auth_users SET metadata=COALESCE(metadata,'{}'::jsonb)||'{\"schoolAdmin\":true}'::jsonb,updated_at=NOW() WHERE id=$1",[user.id]);
+    const account=(await client.query(`INSERT INTO school_accounts(company_id,display_name,status,admin_user_id,created_by)
+      VALUES($1,$2,'active',$3,$4) RETURNING company_id AS "companyId",display_name AS "schoolName",status,created_at AS "createdAt"`,
+      [companyId,schoolName,user.id,req.user.id])).rows[0];
+    await client.query("INSERT INTO audit_events(company_id,user_id,action,entity_type,entity_id,detail) VALUES($1,$2,'school_admin_account_linked','school_account',$3,$4::jsonb)",
+      [companyId,req.user.id,String(companyId),JSON.stringify({adminUserId:Number(user.id),accountRole:user.role,linkedExistingUser:true})]);
+    await client.query('COMMIT');
+    res.status(201).json({...account,adminUserId:Number(user.id),adminName:user.name,adminEmail:user.email});
+  }catch(error){
+    try{await client.query('ROLLBACK')}catch{}
+    console.error('School account link failed:',redactSensitiveText(error?.message||error));
+    res.status(error.code==='23505'?409:500).json({error:error.code==='23505'?'school_account_already_exists':'school_account_create_failed'});
+  }finally{client.release()}
+});
+
 const userFields='id,company_id AS "companyId",name,email,role,status,metadata,created_at';
 const manageUsers=(req,res,next)=>['super_admin','company_admin'].includes(req.user.role)?next():res.status(403).json({error:'administrator_required'});
 app.get('/api/users',requireAuth,manageUsers,async(req,res)=>{
