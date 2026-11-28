@@ -638,7 +638,7 @@ function SchoolAccountsPage({ companies, usersByCompany }) {
       const selected = linkedUsers.find(user => String(user.id) === linkedUserId);
       if (!selected) throw new Error("Choose an active user already linked to this company.");
       const payload={schoolName:schoolName.trim(),adminUserId:Number(selected.id)};
-      if(editing) await schoolAdminJson(encodeURIComponent(editing.companyId),{method:"PATCH",body:JSON.stringify(payload)});
+      if(editing) await schoolAdminJson("/"+encodeURIComponent(editing.companyId),{method:"PATCH",body:JSON.stringify(payload)});
       else await schoolAdminJson("",{method:"POST",body:JSON.stringify({companyId:Number(companyId),...payload})});
       const wasEditing=Boolean(editing); setEditing(null); setSchoolName(""); setLinkedUserId(""); await load();
       setMessage(wasEditing?"School Bus account updated. The linked user’s company password is unchanged.":"School Bus access enabled for the existing user. Their login and password stay the same.");
@@ -650,7 +650,7 @@ function SchoolAccountsPage({ companies, usersByCompany }) {
     if(!confirm(`Remove School Bus access for ${label}? The company user and school data will remain.`))return;
     setSaving(true); setMessage("");
     try {
-      await schoolAdminJson(encodeURIComponent(account.companyId),{method:"DELETE"});
+      await schoolAdminJson("/"+encodeURIComponent(account.companyId),{method:"DELETE"});
       if(String(editing?.companyId)===String(account.companyId))cancelEdit();
       await load(); setMessage("School Bus access removed. The company user and school data were kept.");
     } catch(error) { setMessage("School Bus access was not removed: "+error.message); }
