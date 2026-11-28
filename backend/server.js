@@ -1121,7 +1121,7 @@ app.get('/api/reports/:type',requireAuth,async(req,res)=>{
 app.get('/api/school/accounts',requireAuth,requireSuper,async(_req,res)=>{
   try{
     const rows=(await pool.query(`SELECT sa.company_id AS "companyId",sa.display_name AS "schoolName",sa.status,
-      sa.created_at AS "createdAt",u.id AS "adminUserId",u.name AS "adminName",u.email AS "adminEmail"
+      sa.created_at AS "createdAt",u.id AS "adminUserId",u.name AS "adminName",u.email AS "adminEmail",u.role AS "adminRole"
       FROM school_accounts sa LEFT JOIN auth_users u ON u.id=sa.admin_user_id ORDER BY sa.display_name`)).rows;
     res.set('Cache-Control','no-store').json(rows);
   }catch(error){console.error('School account list failed:',error.message);res.status(503).json({error:'school_accounts_unavailable'})}
@@ -1154,6 +1154,69 @@ app.post('/api/school/accounts',requireAuth,requireSuper,async(req,res)=>{
     try{await client.query('ROLLBACK')}catch{}
     console.error('School account link failed:',redactSensitiveText(error?.message||error));
     res.status(error.code==='23505'?409:500).json({error:error.code==='23505'?'school_account_already_exists':'school_account_create_failed'});
+  }finally{client.release()}
+});
+
+
+app.patch('/api/school/accounts/:companyId',requireAuth,requireSuper,async(req,res)=>{
+  const companyId=Number(req.params.companyId),schoolName=req.body?.schoolName===undefined?null:cleanString(req.body.schoolName);
+  const hasAdminUserId=req.body?.adminUserId!==undefined,adminUserId=hasAdminUserId?Number(req.body.adminUserId):null;
+  if(!Number.isSafeInteger(companyId)||companyId<1||(schoolName!==null&&(!schoolName||schoolName.length>160))||
+    (hasAdminUserId&&(!Number.isSafeInteger(adminUserId)||adminUserId<1))||(schoolName===null&&!hasAdminUserId))
+    return res.status(400).json({error:'valid_school_account_changes_required'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const account=(await client.query('SELECT company_id,display_name,admin_user_id FROM school_accounts WHERE company_id=$1 FOR UPDATE',[companyId])).rows[0];
+    if(!account){await client.query('ROLLBACK');return res.status(404).json({error:'school_account_not_found'})}
+    let nextAdmin=account.admin_user_id;
+    if(hasAdminUserId){
+      const user=(await client.query(`SELECT id,name,email,role,status FROM auth_users
+        WHERE id=$1 AND company_id=$2 AND status='active' AND COALESCE(metadata->>'deleted','false')<>'true'
+          AND (role IN ('company_admin','company_user') OR (id=$3 AND role='school_admin')) FOR UPDATE`,
+        [adminUserId,companyId,account.admin_user_id])).rows[0];
+      if(!user){await client.query('ROLLBACK');return res.status(404).json({error:'active_company_user_not_found'})}
+      if(String(user.id)!==String(account.admin_user_id)){
+        if(account.admin_user_id!==null)await client.query(`UPDATE auth_users SET metadata=COALESCE(metadata,'{}'::jsonb)-'schoolAdmin',updated_at=NOW() WHERE id=$1`,[account.admin_user_id]);
+        if(user.role!=='school_admin')await client.query(`UPDATE auth_users SET metadata=COALESCE(metadata,'{}'::jsonb)||'{"schoolAdmin":true}'::jsonb,updated_at=NOW() WHERE id=$1`,[user.id]);
+      }
+      nextAdmin=user.id;
+    }
+    const updated=(await client.query(`UPDATE school_accounts SET display_name=COALESCE($2,display_name),admin_user_id=$3,updated_at=NOW()
+      WHERE company_id=$1 RETURNING company_id AS "companyId",display_name AS "schoolName",status,created_at AS "createdAt"`,
+      [companyId,schoolName,nextAdmin])).rows[0];
+    const user=nextAdmin===null?null:(await client.query('SELECT id AS "adminUserId",name AS "adminName",email AS "adminEmail",role AS "adminRole" FROM auth_users WHERE id=$1',[nextAdmin])).rows[0];
+    await client.query("INSERT INTO audit_events(company_id,user_id,action,entity_type,entity_id,detail) VALUES($1,$2,'school_admin_account_updated','school_account',$3,$4::jsonb)",
+      [companyId,req.user.id,String(companyId),JSON.stringify({previousAdminUserId:account.admin_user_id===null?null:Number(account.admin_user_id),adminUserId:nextAdmin===null?null:Number(nextAdmin),schoolNameChanged:schoolName!==null&&schoolName!==account.display_name})]);
+    await client.query('COMMIT');
+    res.json({...updated,...(user||{})});
+  }catch(error){
+    try{await client.query('ROLLBACK')}catch{}
+    console.error('School account update failed:',redactSensitiveText(error?.message||error));
+    res.status(error.code==='23505'?409:500).json({error:error.code==='23505'?'school_account_user_already_linked':'school_account_update_failed'});
+  }finally{client.release()}
+});
+app.delete('/api/school/accounts/:companyId',requireAuth,requireSuper,async(req,res)=>{
+  const companyId=Number(req.params.companyId);
+  if(!Number.isSafeInteger(companyId)||companyId<1)return res.status(400).json({error:'valid_school_account_required'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const account=(await client.query('SELECT company_id,display_name,admin_user_id FROM school_accounts WHERE company_id=$1 FOR UPDATE',[companyId])).rows[0];
+    if(!account){await client.query('ROLLBACK');return res.status(404).json({error:'school_account_not_found'})}
+    if(account.admin_user_id!==null){
+      await client.query(`UPDATE auth_users SET metadata=COALESCE(metadata,'{}'::jsonb)-'schoolAdmin',updated_at=NOW() WHERE id=$1`,[account.admin_user_id]);
+      await client.query('DELETE FROM school_portal_sessions WHERE user_id=$1',[account.admin_user_id]);
+    }
+    await client.query('DELETE FROM school_accounts WHERE company_id=$1',[companyId]);
+    await client.query("INSERT INTO audit_events(company_id,user_id,action,entity_type,entity_id,detail) VALUES($1,$2,'school_admin_access_revoked','school_account',$3,$4::jsonb)",
+      [companyId,req.user.id,String(companyId),JSON.stringify({adminUserId:account.admin_user_id===null?null:Number(account.admin_user_id),schoolName:account.display_name,schoolDataPreserved:true})]);
+    await client.query('COMMIT');
+    res.json({ok:true,schoolDataPreserved:true});
+  }catch(error){
+    try{await client.query('ROLLBACK')}catch{}
+    console.error('School account revocation failed:',redactSensitiveText(error?.message||error));
+    res.status(500).json({error:'school_account_revoke_failed'});
   }finally{client.release()}
 });
 

@@ -584,7 +584,7 @@ function Panel({ title, subtitle, children, className = "" }) {
 function SchoolAccountsPage({ companies, usersByCompany }) {
   const activeCompanies = useMemo(() => (Array.isArray(companies) ? companies : []).filter(company => company && typeof company === "object" && String(company.status || "active").toLowerCase() === "active"), [companies]);
   const [accounts, setAccounts] = useState([]), [companyId, setCompanyId] = useState(""), [schoolName, setSchoolName] = useState(""), [linkedUserId, setLinkedUserId] = useState("");
-  const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [message, setMessage] = useState("");
+  const [editing, setEditing] = useState(null), [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [message, setMessage] = useState("");
   const load = async () => {
     setLoading(true);
     try {
@@ -602,46 +602,76 @@ function SchoolAccountsPage({ companies, usersByCompany }) {
   const accountRows = Array.isArray(accounts) ? accounts : [];
   const accountByCompany = new globalThis.Map(accountRows.map(account => [String(account.companyId), account]));
   const availableCompanies = activeCompanies.filter(company => !accountByCompany.has(String(company.id)));
-  useEffect(() => { if (!availableCompanies.some(company => String(company.id) === companyId)) setCompanyId(String(availableCompanies[0]?.id || "")); }, [availableCompanies, companyId]);
+  useEffect(() => {
+    if (editing) return;
+    if (!availableCompanies.some(company => String(company.id) === companyId)) setCompanyId(String(availableCompanies[0]?.id || ""));
+  }, [availableCompanies, companyId, editing]);
   const selectedCompany = activeCompanies.find(company => String(company.id) === companyId);
   const linkedUsers = useMemo(() => {
     const rows = selectedCompany && usersByCompany && Array.isArray(usersByCompany[selectedCompany.name]) ? usersByCompany[selectedCompany.name] : [];
-    return rows.filter(user => {
-      const role = String(user?.role || user?.group || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const candidates = rows.filter(user => {
+      const role = String(user?.accountRole || user?.role || user?.group || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
       return user && String(user.status || "active").toLowerCase() === "active" &&
         ["company_admin", "company_user"].includes(role) &&
         String(user.email || "").includes("@") &&
         String(user.metadata?.deleted || "false") !== "true";
     });
-  }, [selectedCompany, usersByCompany]);
+    if (editing?.adminUserId && editing.adminRole === "school_admin" && !candidates.some(user => String(user.id) === String(editing.adminUserId))) {
+      candidates.unshift({id:editing.adminUserId,name:editing.adminName,email:editing.adminEmail,accountRole:"school_admin",status:"Active"});
+    }
+    return candidates;
+  }, [selectedCompany, usersByCompany, editing]);
   useEffect(() => {
-    if (!linkedUsers.some(user => String(user.id) === linkedUserId)) setLinkedUserId(String(linkedUsers[0]?.id || ""));
-  }, [linkedUsers, linkedUserId]);
-  async function create(event) {
+    if (linkedUsers.some(user => String(user.id) === linkedUserId)) return;
+    setLinkedUserId(String(editing?.adminUserId || linkedUsers[0]?.id || ""));
+  }, [linkedUsers, linkedUserId, editing]);
+  function cancelEdit() {
+    setEditing(null); setSchoolName(""); setLinkedUserId(""); setMessage("");
+  }
+  function beginEdit(account) {
+    setEditing(account); setCompanyId(String(account.companyId)); setSchoolName(account.schoolName || ""); setLinkedUserId(String(account.adminUserId || "")); setMessage("");
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  async function save(event) {
     event.preventDefault(); setSaving(true); setMessage("");
     try {
       const selected = linkedUsers.find(user => String(user.id) === linkedUserId);
       if (!selected) throw new Error("Choose an active user already linked to this company.");
-      await schoolAdminJson("", { method: "POST", body: JSON.stringify({ companyId: Number(companyId), schoolName: schoolName.trim(), adminUserId: Number(selected.id) }) });
-      setSchoolName(""); await load(); setMessage("School Bus access enabled for the existing user. Their login and password stay the same.");
-    } catch (error) { setMessage("School access was not enabled: " + error.message); }
+      const payload={schoolName:schoolName.trim(),adminUserId:Number(selected.id)};
+      if(editing) await schoolAdminJson(encodeURIComponent(editing.companyId),{method:"PATCH",body:JSON.stringify(payload)});
+      else await schoolAdminJson("",{method:"POST",body:JSON.stringify({companyId:Number(companyId),...payload})});
+      const wasEditing=Boolean(editing); setEditing(null); setSchoolName(""); setLinkedUserId(""); await load();
+      setMessage(wasEditing?"School Bus account updated. The linked user’s company password is unchanged.":"School Bus access enabled for the existing user. Their login and password stay the same.");
+    } catch (error) { setMessage("School access was not saved: " + error.message); }
     finally { setSaving(false); }
   }
+  async function revoke(account) {
+    const label=account.schoolName||"this school";
+    if(!confirm(`Remove School Bus access for ${label}? The company user and school data will remain.`))return;
+    setSaving(true); setMessage("");
+    try {
+      await schoolAdminJson(encodeURIComponent(account.companyId),{method:"DELETE"});
+      if(String(editing?.companyId)===String(account.companyId))cancelEdit();
+      await load(); setMessage("School Bus access removed. The company user and school data were kept.");
+    } catch(error) { setMessage("School Bus access was not removed: "+error.message); }
+    finally { setSaving(false); }
+  }
+  const formCompanies=editing?activeCompanies.filter(company=>String(company.id)===String(editing.companyId)):availableCompanies;
   return <div className="page"><PageHead title="School Accounts" subtitle="Enable School Bus for an existing user linked to a customer company." />
-    <Panel title="Link a company user to School Bus" subtitle="The selected user's existing login and password are used. No new login or MFA setup is created.">
-      <form className="formGrid" onSubmit={create}>
-        <label>Company<select required value={companyId} onChange={event => { setCompanyId(event.target.value); setLinkedUserId(""); }}><option value="">Select a company</option>{availableCompanies.map(company => <option key={company.id} value={company.id}>{company.name} · ID {company.id}</option>)}</select></label>
+    <Panel title={editing?"Edit School Bus account":"Link a company user to School Bus"} subtitle="The selected user's existing login and password are used. No separate school password or MFA setup is created.">
+      <form className="formGrid" onSubmit={save}>
+        <label>Company<select required value={companyId} disabled={Boolean(editing)} onChange={event => { setCompanyId(event.target.value); setLinkedUserId(""); }}><option value="">Select a company</option>{formCompanies.map(company => <option key={company.id} value={company.id}>{company.name} · ID {company.id}</option>)}</select></label>
         <label>School display name<input required maxLength={160} value={schoolName} onChange={event => setSchoolName(event.target.value)} placeholder="Lebanese School" /></label>
-        <label className="span2">Existing company user<select required value={linkedUserId} onChange={event => setLinkedUserId(event.target.value)} disabled={!linkedUsers.length}><option value="">{linkedUsers.length ? "Select an existing company user" : "No active company users available"}</option>{linkedUsers.map(user => <option key={user.id} value={user.id}>{user.name || user.email} · {user.email} · {user.role || user.group || "Company User"}</option>)}</select></label>
-        {selectedCompany && !accountByCompany.has(String(selectedCompany.id)) && !linkedUsers.length && <div className="empty span2">Create a standard Company Admin or Company User account first, then select it here.</div>}
-        <div className="modalActions span2"><button className="green" disabled={saving || !availableCompanies.some(company => String(company.id) === companyId) || !linkedUserId}><Save />{saving ? "Linking…" : "Enable School Bus for user"}</button></div>
+        <label className="span2">Existing company user<select required value={linkedUserId} onChange={event => setLinkedUserId(event.target.value)} disabled={!linkedUsers.length}><option value="">{linkedUsers.length ? "Select an existing company user" : "No active company users available"}</option>{linkedUsers.map(user => <option key={user.id} value={user.id}>{user.name || user.email} · {user.email} · {user.role || user.accountRole || "Company User"}</option>)}</select></label>
+        {!editing && selectedCompany && !linkedUsers.length && <div className="empty span2">Create a standard Company Admin or Company User account first, then select it here.</div>}
+        <div className="modalActions span2"><button className="green" disabled={saving || (!editing&&!availableCompanies.some(company => String(company.id) === companyId)) || !linkedUserId}><Save />{saving ? "Saving…" : editing ? "Save School Account" : "Enable School Bus for user"}</button>{editing&&<button type="button" disabled={saving} onClick={cancelEdit}>Cancel</button>}</div>
       </form>
       {!activeCompanies.length && <div className="empty">Create an active company first, then link one of its user accounts.</div>}
-      {activeCompanies.length > 0 && !availableCompanies.length && <div className="empty">Every active company already has a School Bus account.</div>}
-      {message && <p className={/not enabled|Could not/i.test(message) ? "errorText" : "successText"} role="status">{message}</p>}
+      {!editing&&activeCompanies.length > 0 && !availableCompanies.length && <div className="empty">Every active company already has a School Bus account.</div>}
+      {message && <p className={/not saved|not removed|Could not/i.test(message) ? "errorText" : "successText"} role="status">{message}</p>}
     </Panel>
     <Panel title="School administrator accounts" subtitle="One linked School Bus administrator per company.">
-      {loading ? <div className="empty">Loading school accounts…</div> : accountRows.length ? <div className="tableWrap"><table><thead><tr><th>School</th><th>Company</th><th>Linked user</th><th>Email</th><th>Module</th><th>Status</th></tr></thead><tbody>{accountRows.map((account, index) => <tr key={account.companyId ?? account.adminUserId ?? index}><td><b>{account.schoolName || "—"}</b></td><td>{activeCompanies.find(company => String(company.id) === String(account.companyId))?.name || `Company ${account.companyId ?? "—"}`}</td><td>{account.adminName || "—"}</td><td>{account.adminEmail || "—"}</td><td><span className="schoolModuleBadge">School Bus</span></td><td><StatusPill value={account.status} /></td></tr>)}</tbody></table></div> : <div className="empty">No School Bus accounts have been created yet.</div>}
+      {loading ? <div className="empty">Loading school accounts…</div> : accountRows.length ? <div className="tableWrap"><table><thead><tr><th>School</th><th>Company</th><th>Linked user</th><th>Email</th><th>Module</th><th>Status</th><th>Actions</th></tr></thead><tbody>{accountRows.map((account, index) => <tr key={account.companyId ?? account.adminUserId ?? index}><td><b>{account.schoolName || "—"}</b></td><td>{activeCompanies.find(company => String(company.id) === String(account.companyId))?.name || `Company ${account.companyId ?? "—"}`}</td><td>{account.adminName || "—"}</td><td>{account.adminEmail || "—"}</td><td><span className="schoolModuleBadge">School Bus</span></td><td><StatusPill value={account.status} /></td><td><div className="actions"><button type="button" disabled={saving} onClick={()=>beginEdit(account)}>Edit</button><button type="button" className="danger" disabled={saving} onClick={()=>void revoke(account)}>Remove access</button></div></td></tr>)}</tbody></table></div> : <div className="empty">No School Bus accounts have been created yet.</div>}
     </Panel>
   </div>;
 }
@@ -1703,7 +1733,7 @@ function App() {
       const s = fleetState(v, normalizeData(remote.data).settings);
       return { ...v, status: { moving: "Moving", idle: "Idle", parked: "Parked", untracked: "Currently Untracked", offline: "Offline", never: "Not Tracked Yet" }[s], deviceStatus: s === "offline" || s === "never" ? "Offline" : "Online" };
     });
-    const subAccounts = Object.fromEntries(cUi.map((c) => [c.name, users.filter((u) => String(u.companyId) === String(c.id)).map((u) => ({ ...u.metadata, id: Number(u.id), companyId: Number(u.companyId), name: u.name, email: u.email, role: u.metadata?.displayRole || (u.role === "company_admin" ? "Company Admin" : "Viewer"), status: u.status === "active" ? "Active" : "Inactive" }))]));
+    const subAccounts = Object.fromEntries(cUi.map((c) => [c.name, users.filter((u) => String(u.companyId) === String(c.id)).map((u) => ({ ...u.metadata, id: Number(u.id), companyId: Number(u.companyId), name: u.name, email: u.email, role: u.metadata?.displayRole || (u.role === "company_admin" ? "Company Admin" : "Viewer"), accountRole: u.role, status: u.status === "active" ? "Active" : "Inactive" }))]));
     const next = { ...normalizeData(remote.data), companies: cUi, vehicles: vUi, devices: inventory, pendingDevices: admissions, subAccounts };
     next.profile = { ...next.profile, name: next.profile.name || authUser.name, email: next.profile.email || authUser.email };
     next.auditLogs = logs.map((x) => ({ id: x.id, time: new Date(x.created_at).toLocaleString(), user: x.actor || "Administrator", action: x.action, target: x.entity_id || "", result: "Recorded" }));
