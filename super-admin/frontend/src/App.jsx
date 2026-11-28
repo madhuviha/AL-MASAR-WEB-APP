@@ -191,21 +191,7 @@ async function apiJson(path, options = {}) {
   return body;
 }
 async function schoolAdminJson(path, options = {}) {
-  const headers = { "Content-Type": "application/json", "X-Masar-Client": "web-admin", "X-Masar-Auth-Mode": "cookie-v1", ...options.headers || {} };
-  delete headers.Authorization;
-  const response = await fetch(`/school-api/api/school/admin/accounts${path || ""}`, {
-    ...options,
-    credentials: options.credentials || "same-origin",
-    headers
-  });
-  let body = null;
-  try { body = await response.json(); } catch {}
-  if (!response.ok) {
-    const error = new Error(body?.error || "School account request failed.");
-    error.status = response.status;
-    throw error;
-  }
-  return body;
+  return apiJson(`/school/accounts${path || ""}`, options);
 }
 async function verifyPublicLoginBranding(settings) {
   const response = await fetch(`${API_BASE}/public/branding?verify=${Date.now()}`, { cache: "no-store" });
@@ -595,9 +581,9 @@ function Panel({ title, subtitle, children, className = "" }) {
   const t = useText();
   return <section className={"panel " + className}>{(title || subtitle) && <div className="panelTitle"><div>{title && <h2>{t(title)}</h2>}{subtitle && <p>{subtitle}</p>}</div></div>}{children}</section>;
 }
-function SchoolAccountsPage({ companies }) {
+function SchoolAccountsPage({ companies, usersByCompany }) {
   const activeCompanies = useMemo(() => (Array.isArray(companies) ? companies : []).filter(company => company && typeof company === "object" && String(company.status || "active").toLowerCase() === "active"), [companies]);
-  const [accounts, setAccounts] = useState([]), [companyId, setCompanyId] = useState(""), [schoolName, setSchoolName] = useState(""), [adminName, setAdminName] = useState(""), [email, setEmail] = useState(""), [password, setPassword] = useState(""), [schoolPasswordVisible, setSchoolPasswordVisible] = useState(false);
+  const [accounts, setAccounts] = useState([]), [companyId, setCompanyId] = useState(""), [schoolName, setSchoolName] = useState(""), [linkedUserId, setLinkedUserId] = useState("");
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [message, setMessage] = useState("");
   const load = async () => {
     setLoading(true);
@@ -613,34 +599,49 @@ function SchoolAccountsPage({ companies }) {
     }
   };
   useEffect(() => { void load(); }, []);
-  useEffect(() => { if (!companyId && activeCompanies[0]) setCompanyId(String(activeCompanies[0].id)); }, [activeCompanies, companyId]);
   const accountRows = Array.isArray(accounts) ? accounts : [];
   const accountByCompany = new globalThis.Map(accountRows.map(account => [String(account.companyId), account]));
   const availableCompanies = activeCompanies.filter(company => !accountByCompany.has(String(company.id)));
+  useEffect(() => { if (!availableCompanies.some(company => String(company.id) === companyId)) setCompanyId(String(availableCompanies[0]?.id || "")); }, [availableCompanies, companyId]);
+  const selectedCompany = activeCompanies.find(company => String(company.id) === companyId);
+  const linkedUsers = useMemo(() => {
+    const rows = selectedCompany && usersByCompany && Array.isArray(usersByCompany[selectedCompany.name]) ? usersByCompany[selectedCompany.name] : [];
+    return rows.filter(user => {
+      const role = String(user?.role || user?.group || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+      return user && String(user.status || "active").toLowerCase() === "active" &&
+        ["company_admin", "company_user"].includes(role) &&
+        String(user.email || "").includes("@") &&
+        String(user.metadata?.deleted || "false") !== "true";
+    });
+  }, [selectedCompany, usersByCompany]);
+  useEffect(() => {
+    if (!linkedUsers.some(user => String(user.id) === linkedUserId)) setLinkedUserId(String(linkedUsers[0]?.id || ""));
+  }, [linkedUsers, linkedUserId]);
   async function create(event) {
     event.preventDefault(); setSaving(true); setMessage("");
     try {
-      await schoolAdminJson("", { method: "POST", body: JSON.stringify({ companyId: Number(companyId), schoolName: schoolName.trim(), adminName: adminName.trim(), email: email.trim(), password }) });
-      setSchoolName(""); setAdminName(""); setEmail(""); setPassword(""); setSchoolPasswordVisible(false); await load(); setMessage("School admin created. This login is separate from Fleet Management.");
-    } catch (error) { setMessage("School admin was not created: " + error.message); }
+      const selected = linkedUsers.find(user => String(user.id) === linkedUserId);
+      if (!selected) throw new Error("Choose an active user already linked to this company.");
+      await schoolAdminJson("", { method: "POST", body: JSON.stringify({ companyId: Number(companyId), schoolName: schoolName.trim(), adminUserId: Number(selected.id) }) });
+      setSchoolName(""); await load(); setMessage("School Bus access enabled for the existing user. Their login and password stay the same.");
+    } catch (error) { setMessage("School access was not enabled: " + error.message); }
     finally { setSaving(false); }
   }
-  return <div className="page"><PageHead title="School Accounts" subtitle="Create a separate School Bus administrator for an existing customer company." />
-    <Panel title="Create school administrator" subtitle="The school login uses its own API session and permissions. Fleet users and fleet access are not changed.">
+  return <div className="page"><PageHead title="School Accounts" subtitle="Enable School Bus for an existing user linked to a customer company." />
+    <Panel title="Link a company user to School Bus" subtitle="The selected user's existing login and password are used. No new login or MFA setup is created.">
       <form className="formGrid" onSubmit={create}>
-        <label>Company<select required value={companyId} onChange={event => setCompanyId(event.target.value)}><option value="">Select a company</option>{activeCompanies.map(company => <option key={company.id} value={company.id}>{company.name} · ID {company.id}</option>)}</select></label>
-        <label>School display name<input required value={schoolName} onChange={event => setSchoolName(event.target.value)} placeholder="Lebanese School" /></label>
-        <label>School admin name<input required value={adminName} onChange={event => setAdminName(event.target.value)} placeholder="School administrator" /></label>
-        <label>School admin email<input required type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="admin@school.qa" /></label>
-        <div className="passwordFormField"><label htmlFor="school-admin-password">Temporary password</label><div className="passwordInputWithToggle"><input id="school-admin-password" required type={schoolPasswordVisible ? "text" : "password"} minLength={4} value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 4 characters" autoComplete="new-password" /><button type="button" className="passwordRevealButton" aria-label={schoolPasswordVisible ? "Hide password" : "Show password"} title={schoolPasswordVisible ? "Hide password" : "Show password"} aria-pressed={schoolPasswordVisible} onClick={() => setSchoolPasswordVisible(visible => !visible)}>{schoolPasswordVisible ? <EyeOff /> : <Eye />}</button></div></div>
-        <div className="modalActions"><button className="green" disabled={saving || !availableCompanies.some(company => String(company.id) === companyId)}><Save />{saving ? "Creating…" : "Create school account"}</button></div>
+        <label>Company<select required value={companyId} onChange={event => { setCompanyId(event.target.value); setLinkedUserId(""); }}><option value="">Select a company</option>{availableCompanies.map(company => <option key={company.id} value={company.id}>{company.name} · ID {company.id}</option>)}</select></label>
+        <label>School display name<input required maxLength={160} value={schoolName} onChange={event => setSchoolName(event.target.value)} placeholder="Lebanese School" /></label>
+        <label className="span2">Existing company user<select required value={linkedUserId} onChange={event => setLinkedUserId(event.target.value)} disabled={!linkedUsers.length}><option value="">{linkedUsers.length ? "Select an existing company user" : "No active company users available"}</option>{linkedUsers.map(user => <option key={user.id} value={user.id}>{user.name || user.email} · {user.email} · {user.role || user.group || "Company User"}</option>)}</select></label>
+        {selectedCompany && !accountByCompany.has(String(selectedCompany.id)) && !linkedUsers.length && <div className="empty span2">Create a standard Company Admin or Company User account first, then select it here.</div>}
+        <div className="modalActions span2"><button className="green" disabled={saving || !availableCompanies.some(company => String(company.id) === companyId) || !linkedUserId}><Save />{saving ? "Linking…" : "Enable School Bus for user"}</button></div>
       </form>
-      {!activeCompanies.length && <div className="empty">Create an active company first, then add its School Bus account here.</div>}
+      {!activeCompanies.length && <div className="empty">Create an active company first, then link one of its user accounts.</div>}
       {activeCompanies.length > 0 && !availableCompanies.length && <div className="empty">Every active company already has a School Bus account.</div>}
-      {message && <p className={message.includes("not created") || message.includes("Could not") ? "errorText" : "successText"} role="status">{message}</p>}
+      {message && <p className={/not enabled|Could not/i.test(message) ? "errorText" : "successText"} role="status">{message}</p>}
     </Panel>
-    <Panel title="School administrator accounts" subtitle="One separate School Bus login per company.">
-      {loading ? <div className="empty">Loading school accounts…</div> : accountRows.length ? <div className="tableWrap"><table><thead><tr><th>School</th><th>Company</th><th>Admin</th><th>Email</th><th>Module</th><th>Status</th></tr></thead><tbody>{accountRows.map((account, index) => <tr key={account.companyId ?? account.adminUserId ?? index}><td><b>{account.schoolName || "—"}</b></td><td>{activeCompanies.find(company => String(company.id) === String(account.companyId))?.name || `Company ${account.companyId ?? "—"}`}</td><td>{account.adminName || "—"}</td><td>{account.adminEmail || "—"}</td><td><span className="schoolModuleBadge">School Bus</span></td><td><StatusPill value={account.status} /></td></tr>)}</tbody></table></div> : <div className="empty">No School Bus accounts have been created yet.</div>}
+    <Panel title="School administrator accounts" subtitle="One linked School Bus administrator per company.">
+      {loading ? <div className="empty">Loading school accounts…</div> : accountRows.length ? <div className="tableWrap"><table><thead><tr><th>School</th><th>Company</th><th>Linked user</th><th>Email</th><th>Module</th><th>Status</th></tr></thead><tbody>{accountRows.map((account, index) => <tr key={account.companyId ?? account.adminUserId ?? index}><td><b>{account.schoolName || "—"}</b></td><td>{activeCompanies.find(company => String(company.id) === String(account.companyId))?.name || `Company ${account.companyId ?? "—"}`}</td><td>{account.adminName || "—"}</td><td>{account.adminEmail || "—"}</td><td><span className="schoolModuleBadge">School Bus</span></td><td><StatusPill value={account.status} /></td></tr>)}</tbody></table></div> : <div className="empty">No School Bus accounts have been created yet.</div>}
     </Panel>
   </div>;
 }
@@ -1885,7 +1886,7 @@ function App() {
   else if (page === "news") body = <NewsUpdatesPage data={data} setData={setData} />;
   else if (page === "map") body = <MapPage data={data} />;
   else if (page === "companies") body = <CompanyUsersPage data={data} setData={setData} reload={loadLive} />;
-  else if (page === "schoolAccounts") body = <SchoolAccountsPage companies={data.companies} />;
+  else if (page === "schoolAccounts") body = <SchoolAccountsPage companies={data.companies} usersByCompany={data.subAccounts} />;
   else if (page === "events") body = <EventsPage data={data} />;
   else if (page === "vehicles") body = <VehiclesPage data={data} setData={setData} companyFilter={companyFilter} setCompanyFilter={setCompanyFilter} />;
   else if (page === "commands") body = <SuperCommandsPage data={data} />;

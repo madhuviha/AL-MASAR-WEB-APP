@@ -68,25 +68,30 @@ async function loadLiveRaw(){
   return {source:'api',rows:devices.map(d=>{const p=byDevice.get(String(d.id))||{};return{id:d.id,name:d.name,uniqueid:d.uniqueId,status:d.status,lastupdate:d.lastUpdate,positionid:d.positionId,protocol:p.protocol,latitude:p.latitude,longitude:p.longitude,speed:p.speed,course:p.course,altitude:p.altitude,fixtime:p.fixTime,devicetime:p.deviceTime,servertime:p.serverTime,valid:p.valid,attributes:p.attributes||{}}})};
 }
 async function readLiveSnapshots(){const now=Date.now();if(liveCache&&now-liveCacheAt<2500)return liveCache;if(livePending)return livePending;livePending=loadLiveRaw().then(value=>{liveCache=value;liveCacheAt=Date.now();return value}).finally(()=>{livePending=null});return livePending}
+const linkedSchoolAdmin=user=>{
+  if(user?.metadata?.schoolAdmin!==true)return false;
+  if(user.role==='school_admin')return true;
+  return ['company_admin','company_user'].includes(user.role)&&String(user.id)===String(user.school_admin_user_id);
+};
 
 async function schoolAuth(req,res,next){
   try{
     const token=sessionTokenFromRequest(req,'school');if(!token)return res.status(401).json({error:'not_authenticated'});
     const row=(await pool.query(`SELECT u.id,u.company_id,u.name,u.email,u.role,u.status,u.metadata,s.expires_at,
-      sa.display_name AS school_name,sa.status AS school_status,c.status AS company_status
+      sa.display_name AS school_name,sa.status AS school_status,sa.admin_user_id AS school_admin_user_id,c.status AS company_status
       FROM school_portal_sessions s JOIN auth_users u ON u.id=s.user_id
       LEFT JOIN school_accounts sa ON sa.company_id=u.company_id
       LEFT JOIN companies c ON c.id=u.company_id
       WHERE s.token_hash=$1 AND s.expires_at>NOW()`,[tokenHash(token)])).rows[0];
     if(!row)return res.status(401).json({error:'not_authenticated'});
     if(row.status!=='active'||row.school_status!=='active'||row.company_status!=='active')return res.status(403).json({error:'school_account_disabled'});
-    const isSchoolAdmin=row.role==='school_admin'&&row.metadata?.schoolAdmin===true;
+    const isSchoolAdmin=linkedSchoolAdmin(row);
     const isSchoolParent=row.role==='parent'&&row.metadata?.schoolParent===true;
     if(!isSchoolAdmin&&!isSchoolParent)return res.status(403).json({error:'school_role_required'});
     req.schoolToken=token;req.authToken=token;req.user=row;next();
   }catch(error){console.error('School authentication error:',error.message);res.status(500).json({error:'school_auth_failed'})}
 }
-const requireSchoolAdmin=(req,res,next)=>req.user?.role==='school_admin'&&req.user?.metadata?.schoolAdmin===true?next():res.status(403).json({error:'school_administrator_required'});
+const requireSchoolAdmin=(req,res,next)=>linkedSchoolAdmin(req.user)?next():res.status(403).json({error:'school_administrator_required'});
 
 async function fleetSuper(req,res,next){
   try{
@@ -110,10 +115,10 @@ app.post('/api/school/auth/login',async(req,res)=>{
     const attempt=await consumeLoginAttempt(pool,email);
     if(!attempt.allowed){logLoginFailure(req,email,'rate_limited');res.set('Retry-After',String(attempt.retryAfterSeconds));return res.status(429).json({error:'too_many_login_attempts',message:LOGIN_ATTEMPT_LIMIT_MESSAGE})}
     const row=(await pool.query(`SELECT u.id,u.company_id,u.name,u.email,u.password_hash,u.role,u.status,u.metadata,
-      sa.display_name AS school_name,sa.status AS school_status,c.status AS company_status
+      sa.display_name AS school_name,sa.status AS school_status,sa.admin_user_id AS school_admin_user_id,c.status AS company_status
       FROM auth_users u JOIN school_accounts sa ON sa.company_id=u.company_id JOIN companies c ON c.id=u.company_id
       WHERE lower(u.email)=lower($1) LIMIT 1`,[email])).rows[0];
-    const allowedAdmin=row?.role==='school_admin'&&row?.metadata?.schoolAdmin===true;
+    const allowedAdmin=linkedSchoolAdmin(row);
     const allowedParent=row?.role==='parent'&&row?.metadata?.schoolParent===true;
     if(!row||!verifyPassword(password,row.password_hash)||(!allowedAdmin&&!allowedParent)){loginFailureLimiter.recordFailure(req,email);logLoginFailure(req,email,'invalid_credentials');return res.status(401).json({error:'invalid_credentials'})}
     if(row.status!=='active'||row.school_status!=='active'||row.company_status!=='active'){return res.status(403).json({error:'school_account_disabled'})}

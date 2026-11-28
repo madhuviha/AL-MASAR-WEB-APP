@@ -6,9 +6,11 @@ const clean=value=>String(value??'').trim();
 const normalizeId=value=>clean(value).toUpperCase().replace(/\s+/g,'');
 const numberId=value=>{const n=Number(value);return Number.isSafeInteger(n)&&n>0?n:null};
 export function hasSchoolModuleAccess(user){
-  return user?.role==='super_admin'||(user?.role==='school_admin'&&user?.metadata?.schoolAdmin===true);
+  const legacySchoolAdmin=user?.role==='school_admin'&&user?.metadata?.schoolAdmin===true;
+  const linkedCompanyAdmin=['company_admin','company_user'].includes(user?.role)&&user?.metadata?.schoolAdmin===true&&String(user?.id)===String(user?.school_admin_user_id);
+  return user?.role==='super_admin'||legacySchoolAdmin||linkedCompanyAdmin;
 }
-const isAdmin=user=>user?.role==='super_admin'||(user?.role==='school_admin'&&hasSchoolModuleAccess(user));
+const isAdmin=user=>user?.role==='super_admin'||hasSchoolModuleAccess(user);
 const isParent=user=>user?.role==='parent'&&user?.metadata?.schoolParent===true;
 
 export function normalizeIdentifier(value){return normalizeId(value);}
