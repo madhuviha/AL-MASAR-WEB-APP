@@ -934,3 +934,26 @@ body.dark .invihaVehiclePopup {
     width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
   }
 }
+
+
+/* Give the Leaflet popup close control the requested boxed red treatment. */
+.leaflet-container .invihaVehiclePopup a.leaflet-popup-close-button {
+  z-index: 3 !important;
+  top: 10px !important;
+  right: 10px !important;
+  display: grid !important;
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  place-items: center !important;
+  box-sizing: border-box !important;
+  border: 1px solid #dc2626 !important;
+  border-radius: 8px !important;
+  background: #fff1f2 !important;
+  color: #b91c1c !important;
+  font: 500 22px/1 Arial, sans-serif !important;
+}
+.leaflet-container .invihaVehiclePopup a.leaflet-popup-close-button:hover {
+  background: #fee2e2 !important;
+  color: #991b1b !important;
+}
