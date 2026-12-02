@@ -978,12 +978,18 @@ app.post('/api/vehicles', requireAuth, allowVehicleWrite, async (req,res)=>{
     let device=existing.rows[0]?.traccar_device_id?(await trackingApi.get('/api/devices/'+existing.rows[0].traccar_device_id)).data:await findDeviceByImei(imei);
     device=device?await updateDevice(device,{name,imei,disabled:!active}):await createDevice({name,imei,disabled:!active});
     if(profile){const decoderModel=profile.model==='OTHER'?null:profile.model;if((device.model||null)!==decoderModel)device=(await trackingApi.put('/api/devices/'+device.id,{...device,model:decoderModel})).data;}
+    let transferCursor=null;
+    if(existing.rowCount&&String(old.company_id)!==String(companyId)){
+      const cursor=await client.query('DELETE FROM driver_identity_cursor WHERE company_id=$1 AND vehicle_id=$2 RETURNING scanned_until,last_identifier,last_event_time,last_position_id',[old.company_id,old.id]);
+      transferCursor=cursor.rows[0]||null;
+    }
     let saved;
     if(existing.rowCount){
       ({rows:[saved]}=await client.query(`UPDATE vehicles SET company_id=$1,traccar_device_id=$2,name=$3,plate_number=$4,registration=$5,protocol=$6,device_model=$7,expiration_date=$8,active=$9,imei=$11,updated_at=NOW() WHERE id=$10 RETURNING *`,[companyId,device.id,name,plateNumber,registration,protocol,deviceModel,expirationDate,active,existing.rows[0].id,imei]));
     }else{
       ({rows:[saved]}=await client.query(`INSERT INTO vehicles(company_id,traccar_device_id,name,plate_number,registration,imei,protocol,device_model,expiration_date,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,[companyId,device.id,name,plateNumber,registration,imei,protocol,deviceModel,expirationDate,active]));
     }
+    if(transferCursor)await client.query('INSERT INTO driver_identity_cursor(company_id,vehicle_id,scanned_until,last_identifier,last_event_time,last_position_id) VALUES($1,$2,$3,$4,$5,$6)',[companyId,saved.id,transferCursor.scanned_until,transferCursor.last_identifier,transferCursor.last_event_time,transferCursor.last_position_id]);
     await client.query('UPDATE vehicles SET metadata=$1::jsonb,device_model_id=$3,tracking_type=$4 WHERE id=$2',[JSON.stringify(metadata),saved.id,profile?.id||null,trackingType]);
     if(resetIoMappings)await client.query('UPDATE vehicle_io_mappings SET enabled=false,updated_at=NOW() WHERE vehicle_id=$1',[saved.id]);
     await client.query('DELETE FROM device_admission_attempts WHERE imei=$1',[imei]);
