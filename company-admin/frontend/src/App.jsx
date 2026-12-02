@@ -21,6 +21,7 @@ import SensorConfigForm from './SensorConfigForm.jsx';
 import VehicleSelect from './VehicleSelect.jsx';
 import {reportSummary} from '../../../backend/report-metrics.mjs';
 import {EngineIndicator,StopDuration} from './EngineIndicator';
+import {stoppedAgo} from './stop-duration.mjs';
 import GeofenceEditor from './GeofenceEditor';
 import {searchLocations} from './location';
 import {validGeofence} from '../../../backend/geofences.mjs';
@@ -1099,15 +1100,15 @@ function LiveVehiclePanel({vehicle,company,store,mapAccess}){
   const lat=Number(p?.latitude),lng=Number(p?.longitude),hasLocation=Number.isFinite(lat)&&Number.isFinite(lng),mapillaryUrl=hasLocation?`https://www.mapillary.com/app/?lat=${lat}&lng=${lng}&z=17`:'';
   return <aside className={`liveVehiclePanel ${collapsed?'isCollapsed':''}`} aria-label={`Live details for ${vehicle.name}`}>
       <div className="liveVehiclePanelHeader">
-      <div className="liveVehiclePanelTitle"><strong>{vehicle.name||'Vehicle'}</strong><span className={`liveVehiclePanelStatus status-${displayState}`}><i/>{stateLabel(displayState)}</span><LiveSensorIcons position={p} ignition={ignition} engine={engine}/></div>
+      <div className="liveVehiclePanelTitle"><strong>{vehicle.name||'Vehicle'}</strong><span className={`liveVehiclePanelStatus status-${displayState}`} style={displayState==='idle'?{borderRadius:'8px'}:undefined}><i/>{stateLabel(displayState)}</span><LiveSensorIcons position={p} ignition={ignition} engine={engine}/></div>
       <div className="liveVehiclePanelActions"><button type="button" className="liveVehiclePanelToggle" aria-label={collapsed?'Show vehicle details':'Hide vehicle details'} aria-expanded={!collapsed} onClick={()=>setCollapsed(x=>!x)}>{collapsed?<ChevronDown/>:<ChevronUp/>}</button></div>
     </div>
-    {!collapsed&&<div className="liveVehiclePanelGrid">
+    <div className={`liveVehiclePanelBody ${collapsed?'isCollapsed':''}`} aria-hidden={collapsed} inert={collapsed}><div className="liveVehiclePanelGrid">
       <section className="livePanelCard livePanelVehicleCard"><h3>{vehicle.name||'Vehicle'}</h3><div className="livePanelVehicleImage"><VehicleImage v={vehicle}/></div><div className="livePanelTags"><span>{vehicle.category||'Vehicle'}</span><span>{vehicle.plate||'No plate'}</span></div></section>
       <section className="livePanelCard livePanelDetails"><h3><Navigation/>Vehicle details</h3><dl><div className="livePanelAddressRow"><dt>Address</dt><dd><Address position={p}/></dd></div><div><dt>Last communication</dt><dd>{latestCommunicationTime(vehicle)?fmtDateTime(latestCommunicationTime(vehicle)):'No data'}</dd></div><div><dt>Position time</dt><dd>{p?fmtDateTime(p.serverTime||p.deviceTime||p.fixTime):'No data'}</dd></div><div><dt>Stop duration</dt><dd><StopDuration position={p} showLabel={false}/></dd></div><div><dt>Driver</dt><dd>{vehicle.driverName&&vehicle.driverName!=='Not identified'?vehicle.driverName:'—'}</dd></div></dl></section>
       <section className={`livePanelCard livePanelSensors ${sensorUpdate?'hasSensorUpdate':''}`}><h3><Radio/>Sensors <span className="liveSensorCount">{sensorRows.length}</span></h3><div className="livePanelSensorScroll">{sensorRows.length?<dl>{sensorRows.map(row=><div key={row.key}><dt>{row.label}</dt><dd title={row.value}>{row.value}</dd></div>)}</dl>:<p className="liveSensorEmpty">No sensors assigned to this vehicle.</p>}</div></section>
       <section className="livePanelCard livePanelStreet"><h3><MapIcon/>Street imagery</h3><div className="liveStreetPreview"><MapPin/></div>{mapillaryUrl&&mapAccess?.mapillary!==false?<div className="liveStreetLinks"><a href={mapillaryUrl} target="_blank" rel="noreferrer">Mapillary <span aria-hidden="true">↗</span></a></div>:<span className="liveStreetUnavailable">Location unavailable</span>}</section>
-    </div>}
+    </div></div>
   </aside>
 }
 function VehicleClusterMarker({group,onReveal,compact=false}){
@@ -1154,34 +1155,62 @@ function VehicleMapDetailsPopup({vehicle,settings={}}){
   const p=vehicle?.position||{};
   const presentation=mapStatus(vehicle,settings);
   const time=p.serverTime||p.deviceTime||p.fixTime;
+  const branding=readGlobalBranding()||{};
+  const timeDate=time?new Date(time):null;
+  const dateParts=timeDate&&Number.isFinite(timeDate.getTime())?new Intl.DateTimeFormat('en-GB',{
+    timeZone:branding.timezone||settings?.timezone||'Asia/Qatar',
+    year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+  }).formatToParts(timeDate):[];
+  const datePart=type=>dateParts.find(part=>part.type===type)?.value||'';
+  const timeText=dateParts.length?datePart('year')+'-'+datePart('month')+'-'+datePart('day')+' '+datePart('hour')+':'+datePart('minute')+':'+datePart('second'):'Not available';
+  const stopValue=p.telemetry?.ignitionOffSince;
+  const stopSince=typeof stopValue==='number'?stopValue:typeof stopValue==='string'&&/^\\d+$/.test(stopValue)?Number(stopValue):Date.parse(stopValue||'');
+  const now=Date.now();
+  const elapsedSeconds=stoppedAgo(p,now)&&Number.isFinite(stopSince)?Math.floor(Math.max(0,now-stopSince)/1000):null;
+  const stopText=elapsedSeconds==null?'—':String(Math.floor(elapsedSeconds/3600)).padStart(3,'0')+':'+String(Math.floor(elapsedSeconds%3600/60)).padStart(2,'0')+':'+String(elapsedSeconds%60).padStart(2,'0');
+  const addressValue=vehicle?.address||p.address||vehicle?.metadata?.address;
+  const address=typeof addressValue==='string'?addressValue:addressValue?.label||'Not available';
   const lat=Number(p.latitude),lng=Number(p.longitude);
-  const position=Number.isFinite(lat)&&Number.isFinite(lng)?lat.toFixed(6)+'°, '+lng.toFixed(6)+'°':'Not available';
+  const position=p.latitude!=null&&p.longitude!=null&&Number.isFinite(lat)&&Number.isFinite(lng)?lat.toFixed(6)+'°, '+lng.toFixed(6)+'°':'Not available';
   const speedValue=p.speed??vehicle?.speed;
-  const speed=speedValue==null?'Not available':kmh(speedValue)+' km/h';
+  const speed=speedValue==null?'Not available':kmh({speed:speedValue})+' kph';
   const altitude=p.altitude==null?'Not available':Number(p.altitude).toFixed(0)+' m';
   const heading=p.course??vehicleHeading(vehicle);
   const driver=vehicle?.driverName&&vehicle.driverName!=='Not identified'?vehicle.driverName:vehicle?.current_driver?.name||'—';
   const model=vehicle?.deviceModel||vehicle?.device_model||vehicle?.model||vehicle?.metadata?.deviceModel||'—';
   const statusClass=['moving','idle','parked','stopped','offline'].includes(presentation.group)?presentation.group:'';
+  const rows=[
+    ['Address',address],
+    ['Time',timeText],
+    ['Stop duration',stopText],
+    ['Position',position],
+    ['Speed',speed],
+    ['Altitude',altitude],
+    ['Angle',heading==null?'Not available':Math.round(Number(heading))+'°'],
+    ['Driver',driver],
+    ['Model',model]
+  ];
   return <div className="mapVehiclePopup">
     <div className="mapVehiclePopupHead">
-      <div className="mapVehiclePopupImage"><VehicleImage v={vehicle}/></div>
-      <div><strong>{vehicle?.name||'Vehicle'}</strong><small>{vehicle?.plate||vehicle?.registration||'No plate'}</small></div>
-      <span className={'mapStatusBadge '+statusClass}>{stateLabel(presentation.group)}</span>
+      <div className="mapVehiclePopupTools">
+        <button type="button" className="mapVehiclePopupTool" aria-label="Route">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4 2 7l3 3M2 7h8a4 4 0 0 1 4 4v8m0 0 3-3m-3 3-3-3M19 4l3 3-3 3m3-3h-3"/></svg>
+        </button>
+        <button type="button" className="mapVehiclePopupTool active" aria-label="Vehicle details list" aria-current="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+        </button>
+      </div>
+      <span className={'mapVehiclePopupStatusDot '+statusClass} aria-hidden="true"/>
+      <strong>{vehicle?.name||'Vehicle'}</strong>
     </div>
-    <div className="mapVehiclePopupGrid">
-      <div><small>Time</small><b>{time?fmtDateTime(time):'Not available'}</b></div>
-      <div><small>Stop duration</small><b><StopDuration position={p} showLabel={false}/></b></div>
-      <div><small>Speed</small><b>{speed}</b></div>
-      <div><small>Altitude</small><b>{altitude}</b></div>
-      <div><small>Angle</small><b>{heading==null?'Not available':Math.round(Number(heading))+'°'}</b></div>
-      <div><small>Driver</small><b>{driver}</b></div>
-      <div><small>Model</small><b>{model}</b></div>
+    <div className="mapVehiclePopupBody">
+      {rows.map(([label,value])=><div className={'mapVehiclePopupRow'+(label==='Stop duration'?' stopDurationRow':'')} key={label}>
+        <span>{label}</span><b>{value}</b>
+      </div>)}
     </div>
-    <div className="mapVehiclePopupLocation"><MapPin/><span>{position}</span></div>
   </div>;
 }
-
 function DashboardMapViewport({vehicles,settings,fitRequest}){
   const map=useMap();
   const [zoom,setZoom]=useState(8);
@@ -1249,7 +1278,7 @@ function DashboardMapViewport({vehicles,settings,fitRequest}){
         position={revealedPosition||[position.latitude,position.longitude]}
         icon={markerIcon(vehicle.category,markerState,vehicle.name,vehicle.speed,imageOf(vehicle),presentation.fresh,vehicleHeading(vehicle))}
       >
-        <Popup className="invihaVehiclePopup" maxWidth={350}>
+        <Popup className="invihaVehiclePopup" maxWidth={360}>
           <VehicleMapDetailsPopup vehicle={vehicle} settings={settings}/>
         </Popup>
       </SmoothMarker>;
@@ -1509,7 +1538,7 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
                   }
                 }}
               >
-                <Popup className="invihaVehiclePopup" maxWidth={350}>
+                <Popup className="invihaVehiclePopup" maxWidth={360}>
                   <VehicleMapDetailsPopup vehicle={v} settings={company.settings}/>
                 </Popup>
               </SmoothMarker>
