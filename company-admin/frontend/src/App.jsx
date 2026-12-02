@@ -1384,17 +1384,44 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
       map?.closePopup();
       return;
     }
+
     map?.closePopup();
-    const marker=markerRefs.current[String(selectedId)];
-    if(marker){
+    const markerKey=String(selectedId);
+    const marker=markerRefs.current[markerKey];
+    if(!marker){
+      if(!clusterEnabled)return;
+      const group=vehicleClustersRef.current.find(item=>item.items.some(vehicle=>String(vehicle.id)===markerKey));
+      if(!group)return;
+      const key=`cluster-${group.items.map(vehicle=>vehicle.id).sort().join('-')}`;
+      setClusterReveal(current=>current?.key===key?current:{key});
+      return;
+    }
+
+    const target=marker.getLatLng?.();
+    if(!target){
       marker.openPopup();
       return;
     }
-    if(!clusterEnabled)return;
-    const group=vehicleClustersRef.current.find(item=>item.items.some(vehicle=>String(vehicle.id)===String(selectedId)));
-    if(!group)return;
-    const key=`cluster-${group.items.map(vehicle=>vehicle.id).sort().join('-')}`;
-    setClusterReveal(current=>current?.key===key?current:{key});
+    const currentCenter=map.getCenter();
+    const currentZoom=map.getZoom();
+    const targetZoom=Math.max(2,Math.min(15,currentZoom-1));
+    const alreadyCentered=map.distance(currentCenter,target)<25&&Math.abs(currentZoom-targetZoom)<0.05;
+    const openSelectedPopup=()=>{
+      if(markerRefs.current[markerKey]===marker)marker.openPopup();
+    };
+    if(alreadyCentered){
+      openSelectedPopup();
+      return;
+    }
+
+    let cancelled=false;
+    const onMoveEnd=()=>{if(!cancelled)openSelectedPopup()};
+    map.once('moveend',onMoveEnd);
+    map.flyTo(target,targetZoom,{duration:.7,easeLinearity:.25});
+    return()=>{
+      cancelled=true;
+      map.off('moveend',onMoveEnd);
+    };
   },[selected?.id,layers.vehicles,clusterEnabled,clusterZoom,clusterReveal?.key]);
   const activePoints=vehicles
     .filter(v=>mapHasPosition(v)&&!['offline','untracked','never'].includes(mapStatus(v,company.settings).group))
