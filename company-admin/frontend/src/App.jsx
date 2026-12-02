@@ -1089,7 +1089,7 @@ function useSensorUpdatePulse(vehicleId,rows){
   return active;
 }
 
-function LiveVehiclePanel({vehicle,company,store,mapAccess}){
+function LiveVehiclePanel({vehicle,company,store,mapAccess,onClose}){
   const [collapsed,setCollapsed]=useState(false);
   const p=vehicle?.position;
   const ignition=ignitionState(p),engine=engineState(p);
@@ -1101,7 +1101,7 @@ function LiveVehiclePanel({vehicle,company,store,mapAccess}){
   return <aside className={`liveVehiclePanel ${collapsed?'isCollapsed':''}`} aria-label={`Live details for ${vehicle.name}`}>
       <div className="liveVehiclePanelHeader">
       <div className="liveVehiclePanelTitle"><strong>{vehicle.name||'Vehicle'}</strong><span className={`liveVehiclePanelStatus status-${displayState}`} style={displayState==='idle'?{borderRadius:'8px'}:undefined}><i/>{stateLabel(displayState)}</span><LiveSensorIcons position={p} ignition={ignition} engine={engine}/></div>
-      <div className="liveVehiclePanelActions"><button type="button" className="liveVehiclePanelToggle" aria-label={collapsed?'Show vehicle details':'Hide vehicle details'} aria-expanded={!collapsed} onClick={()=>setCollapsed(x=>!x)}>{collapsed?<ChevronDown/>:<ChevronUp/>}</button></div>
+      <div className="liveVehiclePanelActions"><button type="button" className="liveVehiclePanelToggle" aria-label={collapsed?'Show vehicle details':'Hide vehicle details'} aria-expanded={!collapsed} onClick={()=>setCollapsed(x=>!x)}>{collapsed?<ChevronDown/>:<ChevronUp/>}</button>{onClose&&<button type="button" className="liveVehiclePanelClose" aria-label="Close selected vehicle" title="Close selected vehicle" onClick={onClose}><X/></button>}</div>
     </div>
     <div className={`liveVehiclePanelBody ${collapsed?'isCollapsed':''}`} aria-hidden={collapsed} inert={collapsed}><div className="liveVehiclePanelGrid">
       <section className="livePanelCard livePanelVehicleCard"><h3>{vehicle.name||'Vehicle'}</h3><div className="livePanelVehicleImage"><VehicleImage v={vehicle}/></div><div className="livePanelTags"><span>{vehicle.category||'Vehicle'}</span><span>{vehicle.plate||'No plate'}</span></div></section>
@@ -1193,16 +1193,9 @@ function VehicleMapDetailsPopup({vehicle,settings={}}){
   ];
   return <div className="mapVehiclePopup">
     <div className="mapVehiclePopupHead">
-      <div className="mapVehiclePopupTools">
-        <button type="button" className="mapVehiclePopupTool" aria-label="Route">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4 2 7l3 3M2 7h8a4 4 0 0 1 4 4v8m0 0 3-3m-3 3-3-3M19 4l3 3-3 3m3-3h-3"/></svg>
-        </button>
-        <button type="button" className="mapVehiclePopupTool active" aria-label="Vehicle details list" aria-current="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
-        </button>
-      </div>
       <span className={'mapVehiclePopupStatusDot '+statusClass} aria-hidden="true"/>
       <strong>{vehicle?.name||'Vehicle'}</strong>
+      <span className={'mapVehiclePopupStatus '+statusClass}>{statusLabel}</span>
     </div>
     <div className="mapVehiclePopupBody">
       {rows.map(([label,value])=><div className={'mapVehiclePopupRow'+(label==='Stop duration'?' stopDurationRow':'')} key={label}>
@@ -1547,7 +1540,7 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
         </MapContainer>
 
         <LiveSpeed vehicle={selected} rules={store.alertRules} companyId={company.id} companySettings={company.settings}/>
-        <LiveVehiclePanel vehicle={selected} company={company} store={store} mapAccess={mapConfig?.allowed}/>
+        <LiveVehiclePanel vehicle={selected} company={company} store={store} mapAccess={mapConfig?.allowed} onClose={()=>{setSelected(null);mapRef.current?.closePopup()}}/>
         <div className="lockedMapControls">
 <div className="mapZoomGroup" role="group" aria-label="Map zoom">
 <button data-map-label="Zoom in" aria-label="Zoom in" onClick={()=>mapRef.current?.zoomIn()}>+</button>

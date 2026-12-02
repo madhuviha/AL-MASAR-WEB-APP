@@ -838,3 +838,62 @@ body.dark .invihaVehiclePopup {
 .mapVehiclePopupOverlay {
   animation: vehiclePopupIn .38s cubic-bezier(.2,.75,.3,1) both;
 }
+
+
+/* Match the approved vehicle popup header and provide a clear selected-vehicle close control. */
+.mapVehiclePopupHead {
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.mapVehiclePopupStatus {
+  justify-self: end;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mapVehiclePopupStatus.moving {
+  background: #e7f8ef;
+  color: #078b4d;
+}
+.mapVehiclePopupStatus.idle {
+  background: #fff4df;
+  color: #b97400;
+}
+.mapVehiclePopupStatus.parked,
+.mapVehiclePopupStatus.stopped {
+  background: #e8f2ff;
+  color: #2378d0;
+}
+.mapVehiclePopupStatus.offline {
+  background: #f1f5f9;
+  color: #64748b;
+}
+.liveVehiclePanelClose {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #b91c1c;
+}
+.liveVehiclePanelClose:hover {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.liveVehiclePanelClose svg {
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 520px) {
+  .liveVehiclePanelClose {
+    width: 32px;
+    height: 32px;
+  }
+}
