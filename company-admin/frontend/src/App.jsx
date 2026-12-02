@@ -1335,7 +1335,7 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
   const [clusterZoom,setClusterZoom]=useState(11);
   const [clusterReveal,setClusterReveal]=useState(null);
   useEffect(()=>{localStorage.setItem('inviha.mapClustering.v2',clusterEnabled?'1':'0')},[clusterEnabled]);
-  const [follow,setFollow]=useState(false);const markerRefs=useRef({});
+  const [follow,setFollow]=useState(false);const markerRefs=useRef({});const lastCenteredSelectionRef=useRef(null);
   useEffect(()=>{if(mapSelectionApplied.current||!vehicles.length)return;const saved=localStorage.getItem('inviha.schoolMapVehicleId');if(saved){const target=vehicles.find(v=>String(v.id)===String(saved));if(target){setSelected(target);setFollow(false)}}mapSelectionApplied.current=true},[vehicles,setSelected]);
   const [mapStyle,setMapStyle]=useState('');
   useEffect(()=>{if(!availableMaps.length)return;setMapStyle(current=>availableMaps.some(map=>map.id===current)?current:(mapConfig.defaultBase||availableMaps[0].id))},[mapConfig]);
@@ -1381,6 +1381,7 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
     const map=mapRef.current;
     const selectedId=selected?.id;
     if(selectedId==null||!layers.vehicles){
+      lastCenteredSelectionRef.current=null;
       map?.closePopup();
       return;
     }
@@ -1396,6 +1397,12 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
       setClusterReveal(current=>current?.key===key?current:{key});
       return;
     }
+
+    if(lastCenteredSelectionRef.current===markerKey){
+      marker.openPopup();
+      return;
+    }
+    lastCenteredSelectionRef.current=markerKey;
 
     const target=marker.getLatLng?.();
     if(!target){
