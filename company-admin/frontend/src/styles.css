@@ -897,3 +897,40 @@ body.dark .invihaVehiclePopup {
     height: 32px;
   }
 }
+
+
+/* Keep the map popup content aligned to the full card and make its close control clear. */
+.invihaVehiclePopup .leaflet-popup-content {
+  width: 360px !important;
+  max-width: calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
+}
+.mapVehiclePopup {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.mapVehiclePopupHead,
+.mapVehiclePopupBody {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.invihaVehiclePopup .leaflet-popup-close-button {
+  top: 10px !important;
+  right: 10px !important;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #b91c1c !important;
+  font-size: 22px !important;
+}
+.invihaVehiclePopup .leaflet-popup-close-button:hover {
+  background: #fee2e2;
+}
+@media (max-width: 480px) {
+  .invihaVehiclePopup .leaflet-popup-content {
+    width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
+  }
+}
