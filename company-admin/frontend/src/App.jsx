@@ -1180,6 +1180,7 @@ function VehicleMapDetailsPopup({vehicle,settings={}}){
   const driver=vehicle?.driverName&&vehicle.driverName!=='Not identified'?vehicle.driverName:vehicle?.current_driver?.name||'—';
   const model=vehicle?.deviceModel||vehicle?.device_model||vehicle?.model||vehicle?.metadata?.deviceModel||'—';
   const statusClass=['moving','idle','parked','stopped','offline'].includes(presentation.group)?presentation.group:'';
+  const statusLabel={moving:'Moving',idle:'Idle',parked:'Parked',stopped:'Stopped',offline:'Offline'}[statusClass]||'Status unavailable';
   const rows=[
     ['Address',address],
     ['Time',timeText],
