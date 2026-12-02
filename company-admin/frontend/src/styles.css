@@ -963,3 +963,14 @@ body.dark .invihaVehiclePopup {
 .invihaVehiclePopup .mapVehiclePopupHead {
   background: var(--vehicle-popup-bg);
 }
+
+
+/* Keep the vehicle status marker circular at every screen size. */
+.invihaVehiclePopup .mapVehiclePopupStatusDot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 8px;
+  border-radius: 50% !important;
+}
