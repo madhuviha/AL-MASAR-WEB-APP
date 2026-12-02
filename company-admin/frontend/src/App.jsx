@@ -1150,6 +1150,38 @@ function VehicleClusterMarker({group,onReveal,compact=false}){
   />;
 }
 
+function VehicleMapDetailsPopup({vehicle,settings={}}){
+  const p=vehicle?.position||{};
+  const presentation=mapStatus(vehicle,settings);
+  const time=p.serverTime||p.deviceTime||p.fixTime;
+  const lat=Number(p.latitude),lng=Number(p.longitude);
+  const position=Number.isFinite(lat)&&Number.isFinite(lng)?lat.toFixed(6)+'°, '+lng.toFixed(6)+'°':'Not available';
+  const speedValue=p.speed??vehicle?.speed;
+  const speed=speedValue==null?'Not available':kmh(speedValue)+' km/h';
+  const altitude=p.altitude==null?'Not available':Number(p.altitude).toFixed(0)+' m';
+  const heading=p.course??vehicleHeading(vehicle);
+  const driver=vehicle?.driverName&&vehicle.driverName!=='Not identified'?vehicle.driverName:vehicle?.current_driver?.name||'—';
+  const model=vehicle?.deviceModel||vehicle?.device_model||vehicle?.model||vehicle?.metadata?.deviceModel||'—';
+  const statusClass=['moving','idle','parked','stopped','offline'].includes(presentation.group)?presentation.group:'';
+  return <div className="mapVehiclePopup">
+    <div className="mapVehiclePopupHead">
+      <div className="mapVehiclePopupImage"><VehicleImage v={vehicle}/></div>
+      <div><strong>{vehicle?.name||'Vehicle'}</strong><small>{vehicle?.plate||vehicle?.registration||'No plate'}</small></div>
+      <span className={'mapStatusBadge '+statusClass}>{stateLabel(presentation.group)}</span>
+    </div>
+    <div className="mapVehiclePopupGrid">
+      <div><small>Time</small><b>{time?fmtDateTime(time):'Not available'}</b></div>
+      <div><small>Stop duration</small><b><StopDuration position={p} showLabel={false}/></b></div>
+      <div><small>Speed</small><b>{speed}</b></div>
+      <div><small>Altitude</small><b>{altitude}</b></div>
+      <div><small>Angle</small><b>{heading==null?'Not available':Math.round(Number(heading))+'°'}</b></div>
+      <div><small>Driver</small><b>{driver}</b></div>
+      <div><small>Model</small><b>{model}</b></div>
+    </div>
+    <div className="mapVehiclePopupLocation"><MapPin/><span>{position}</span></div>
+  </div>;
+}
+
 function DashboardMapViewport({vehicles,settings,fitRequest}){
   const map=useMap();
   const [zoom,setZoom]=useState(8);
@@ -1217,10 +1249,8 @@ function DashboardMapViewport({vehicles,settings,fitRequest}){
         position={revealedPosition||[position.latitude,position.longitude]}
         icon={markerIcon(vehicle.category,markerState,vehicle.name,vehicle.speed,imageOf(vehicle),presentation.fresh,vehicleHeading(vehicle))}
       >
-        <Popup>
-          <strong>{vehicle.name||'Vehicle'}</strong>
-          <div>{vehicle.plate||vehicle.registration||'No plate'}</div>
-          <div>{stateLabel(presentation.group)} · {kmh(position.speed)} km/h</div>
+        <Popup className="invihaVehiclePopup" maxWidth={350}>
+          <VehicleMapDetailsPopup vehicle={vehicle} settings={settings}/>
         </Popup>
       </SmoothMarker>;
     })}
@@ -1479,7 +1509,10 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
                   }
                 }}
               >
-</SmoothMarker>
+                <Popup className="invihaVehiclePopup" maxWidth={350}>
+                  <VehicleMapDetailsPopup vehicle={v} settings={company.settings}/>
+                </Popup>
+              </SmoothMarker>
           })}
 
         </MapContainer>
