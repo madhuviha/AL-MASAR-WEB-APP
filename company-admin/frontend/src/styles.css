@@ -957,3 +957,20 @@ body.dark .invihaVehiclePopup {
   background: #fee2e2 !important;
   color: #991b1b !important;
 }
+
+
+/* Keep the popup header white; status color stays confined to its pill. */
+.invihaVehiclePopup .mapVehiclePopupHead {
+  background: var(--vehicle-popup-bg);
+}
+
+
+/* Keep the vehicle status marker circular at every screen size. */
+.invihaVehiclePopup .mapVehiclePopupStatusDot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 8px;
+  border-radius: 50% !important;
+}
