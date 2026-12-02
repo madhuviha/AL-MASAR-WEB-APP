@@ -1335,7 +1335,7 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
   const [clusterZoom,setClusterZoom]=useState(11);
   const [clusterReveal,setClusterReveal]=useState(null);
   useEffect(()=>{localStorage.setItem('inviha.mapClustering.v2',clusterEnabled?'1':'0')},[clusterEnabled]);
-  const [follow,setFollow]=useState(false);const markerRefs=useRef({});useEffect(()=>{if(selected?.id!=null&&layers.vehicles)markerRefs.current[String(selected.id)]?.openPopup()},[selected?.id]);
+  const [follow,setFollow]=useState(false);const markerRefs=useRef({});
   useEffect(()=>{if(mapSelectionApplied.current||!vehicles.length)return;const saved=localStorage.getItem('inviha.schoolMapVehicleId');if(saved){const target=vehicles.find(v=>String(v.id)===String(saved));if(target){setSelected(target);setFollow(false)}}mapSelectionApplied.current=true},[vehicles,setSelected]);
   const [mapStyle,setMapStyle]=useState('');
   useEffect(()=>{if(!availableMaps.length)return;setMapStyle(current=>availableMaps.some(map=>map.id===current)?current:(mapConfig.defaultBase||availableMaps[0].id))},[mapConfig]);
@@ -1375,6 +1375,25 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
     }));
     setClusterReveal({key,positions,spiderfied});
   };
+  useEffect(()=>{
+    const map=mapRef.current;
+    const selectedId=selected?.id;
+    if(selectedId==null||!layers.vehicles){
+      map?.closePopup();
+      return;
+    }
+    map?.closePopup();
+    const marker=markerRefs.current[String(selectedId)];
+    if(marker){
+      marker.openPopup();
+      return;
+    }
+    if(!clusterEnabled)return;
+    const group=vehicleClusters.find(item=>item.items.some(vehicle=>String(vehicle.id)===String(selectedId)));
+    if(!group)return;
+    const key=`cluster-${group.items.map(vehicle=>vehicle.id).sort().join('-')}`;
+    setClusterReveal(current=>current?.key===key?current:{key});
+  },[selected?.id,layers.vehicles,clusterEnabled,clusterReveal?.key,vehicleClusters]);
   const activePoints=vehicles
     .filter(v=>mapHasPosition(v)&&!['offline','untracked','never'].includes(mapStatus(v,company.settings).group))
     .map(v=>[Number(v.position.latitude),Number(v.position.longitude)]);
