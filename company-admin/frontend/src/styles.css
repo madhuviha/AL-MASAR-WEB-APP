@@ -565,19 +565,6 @@
   --vehicle-popup-scroll: #9ca3af;
   --vehicle-popup-shadow: 0 10px 30px rgba(17, 24, 39, .16);
 }
-@media (prefers-color-scheme: dark) {
-  .invihaVehiclePopup {
-    --vehicle-popup-bg: #1f2937;
-    --vehicle-popup-header: #17251d;
-    --vehicle-popup-text: #f9fafb;
-    --vehicle-popup-label: #c1c9d4;
-    --vehicle-popup-divider: #3b4654;
-    --vehicle-popup-active: #254b32;
-    --vehicle-popup-green: #65d68a;
-    --vehicle-popup-scroll: #667384;
-    --vehicle-popup-shadow: 0 12px 32px rgba(0, 0, 0, .42);
-  }
-}
 :root[data-theme="dark"] .invihaVehiclePopup,
 body.dark .invihaVehiclePopup {
   --vehicle-popup-bg: #1f2937;
@@ -739,13 +726,13 @@ body.dark .invihaVehiclePopup {
   flex: 0 0 auto;
   color: var(--vehicle-popup-label);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .mapVehiclePopupRow > b {
   max-width: 68%;
   color: var(--vehicle-popup-text);
   font-size: 14.5px;
-  font-weight: 700;
+  font-weight: 500;
   text-align: right;
   overflow-wrap: anywhere;
 }
