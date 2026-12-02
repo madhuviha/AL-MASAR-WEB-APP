@@ -1356,6 +1356,8 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
     .map(v=>[Number(v.position.latitude),Number(v.position.longitude)]);
   const locatedVehicles=useMemo(()=>vehicles.filter(mapHasPosition),[vehicles]);
   const vehicleClusters=useMemo(()=>clusterVehicleRows(locatedVehicles,clusterZoom),[locatedVehicles,clusterZoom]);
+  const vehicleClustersRef=useRef(vehicleClusters);
+  vehicleClustersRef.current=vehicleClusters;
   const revealedGroup=clusterReveal?vehicleClusters.find(group=>`cluster-${group.items.map(vehicle=>vehicle.id).sort().join('-')}`===clusterReveal.key):null;
   const singleMapVehicles=clusterEnabled?[...vehicleClusters.filter(group=>group.items.length===1).map(group=>group.items[0]),...(revealedGroup?.items||[])]:locatedVehicles;
   const revealVehicleCluster=(key,map)=>{
@@ -1389,11 +1391,11 @@ function MapPage({vehicles,selected,setSelected,setPage,alerts,store,setStore,co
       return;
     }
     if(!clusterEnabled)return;
-    const group=vehicleClusters.find(item=>item.items.some(vehicle=>String(vehicle.id)===String(selectedId)));
+    const group=vehicleClustersRef.current.find(item=>item.items.some(vehicle=>String(vehicle.id)===String(selectedId)));
     if(!group)return;
     const key=`cluster-${group.items.map(vehicle=>vehicle.id).sort().join('-')}`;
     setClusterReveal(current=>current?.key===key?current:{key});
-  },[selected?.id,layers.vehicles,clusterEnabled,clusterReveal?.key,vehicleClusters]);
+  },[selected?.id,layers.vehicles,clusterEnabled,clusterZoom,clusterReveal?.key]);
   const activePoints=vehicles
     .filter(v=>mapHasPosition(v)&&!['offline','untracked','never'].includes(mapStatus(v,company.settings).group))
     .map(v=>[Number(v.position.latitude),Number(v.position.longitude)]);
