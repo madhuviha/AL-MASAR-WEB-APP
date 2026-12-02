@@ -1156,11 +1156,12 @@ function VehicleMapDetailsPopup({vehicle,settings={}}){
   const presentation=mapStatus(vehicle,settings);
   const time=p.serverTime||p.deviceTime||p.fixTime;
   const branding=readGlobalBranding()||{};
-  const dateParts=time?new Intl.DateTimeFormat('en-GB',{
+  const timeDate=time?new Date(time):null;
+  const dateParts=timeDate&&Number.isFinite(timeDate.getTime())?new Intl.DateTimeFormat('en-GB',{
     timeZone:branding.timezone||settings?.timezone||'Asia/Qatar',
     year:'numeric',month:'2-digit',day:'2-digit',
     hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
-  }).formatToParts(new Date(time)):[];
+  }).formatToParts(timeDate):[];
   const datePart=type=>dateParts.find(part=>part.type===type)?.value||'';
   const timeText=dateParts.length?datePart('year')+'-'+datePart('month')+'-'+datePart('day')+' '+datePart('hour')+':'+datePart('minute')+':'+datePart('second'):'Not available';
   const stopValue=p.telemetry?.ignitionOffSince;
