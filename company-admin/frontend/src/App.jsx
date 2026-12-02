@@ -1100,15 +1100,15 @@ function LiveVehiclePanel({vehicle,company,store,mapAccess}){
   const lat=Number(p?.latitude),lng=Number(p?.longitude),hasLocation=Number.isFinite(lat)&&Number.isFinite(lng),mapillaryUrl=hasLocation?`https://www.mapillary.com/app/?lat=${lat}&lng=${lng}&z=17`:'';
   return <aside className={`liveVehiclePanel ${collapsed?'isCollapsed':''}`} aria-label={`Live details for ${vehicle.name}`}>
       <div className="liveVehiclePanelHeader">
-      <div className="liveVehiclePanelTitle"><strong>{vehicle.name||'Vehicle'}</strong><span className={`liveVehiclePanelStatus status-${displayState}`}><i/>{stateLabel(displayState)}</span><LiveSensorIcons position={p} ignition={ignition} engine={engine}/></div>
+      <div className="liveVehiclePanelTitle"><strong>{vehicle.name||'Vehicle'}</strong><span className={`liveVehiclePanelStatus status-${displayState}`} style={displayState==='idle'?{borderRadius:'8px'}:undefined}><i/>{stateLabel(displayState)}</span><LiveSensorIcons position={p} ignition={ignition} engine={engine}/></div>
       <div className="liveVehiclePanelActions"><button type="button" className="liveVehiclePanelToggle" aria-label={collapsed?'Show vehicle details':'Hide vehicle details'} aria-expanded={!collapsed} onClick={()=>setCollapsed(x=>!x)}>{collapsed?<ChevronDown/>:<ChevronUp/>}</button></div>
     </div>
-    {!collapsed&&<div className="liveVehiclePanelGrid">
+    <div className={`liveVehiclePanelBody ${collapsed?'isCollapsed':''}`} aria-hidden={collapsed} inert={collapsed}><div className="liveVehiclePanelGrid">
       <section className="livePanelCard livePanelVehicleCard"><h3>{vehicle.name||'Vehicle'}</h3><div className="livePanelVehicleImage"><VehicleImage v={vehicle}/></div><div className="livePanelTags"><span>{vehicle.category||'Vehicle'}</span><span>{vehicle.plate||'No plate'}</span></div></section>
       <section className="livePanelCard livePanelDetails"><h3><Navigation/>Vehicle details</h3><dl><div className="livePanelAddressRow"><dt>Address</dt><dd><Address position={p}/></dd></div><div><dt>Last communication</dt><dd>{latestCommunicationTime(vehicle)?fmtDateTime(latestCommunicationTime(vehicle)):'No data'}</dd></div><div><dt>Position time</dt><dd>{p?fmtDateTime(p.serverTime||p.deviceTime||p.fixTime):'No data'}</dd></div><div><dt>Stop duration</dt><dd><StopDuration position={p} showLabel={false}/></dd></div><div><dt>Driver</dt><dd>{vehicle.driverName&&vehicle.driverName!=='Not identified'?vehicle.driverName:'—'}</dd></div></dl></section>
       <section className={`livePanelCard livePanelSensors ${sensorUpdate?'hasSensorUpdate':''}`}><h3><Radio/>Sensors <span className="liveSensorCount">{sensorRows.length}</span></h3><div className="livePanelSensorScroll">{sensorRows.length?<dl>{sensorRows.map(row=><div key={row.key}><dt>{row.label}</dt><dd title={row.value}>{row.value}</dd></div>)}</dl>:<p className="liveSensorEmpty">No sensors assigned to this vehicle.</p>}</div></section>
       <section className="livePanelCard livePanelStreet"><h3><MapIcon/>Street imagery</h3><div className="liveStreetPreview"><MapPin/></div>{mapillaryUrl&&mapAccess?.mapillary!==false?<div className="liveStreetLinks"><a href={mapillaryUrl} target="_blank" rel="noreferrer">Mapillary <span aria-hidden="true">↗</span></a></div>:<span className="liveStreetUnavailable">Location unavailable</span>}</section>
-    </div>}
+    </div></div>
   </aside>
 }
 function VehicleClusterMarker({group,onReveal,compact=false}){

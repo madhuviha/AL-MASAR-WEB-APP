@@ -777,3 +777,77 @@ body.dark .invihaVehiclePopup {
     max-width: 64%;
   }
 }
+/* Clear, centered expand/collapse control for the selected vehicle panel. */
+.liveVehiclePanel { overflow: visible; }
+.liveVehiclePanelToggle {
+  position: absolute;
+  z-index: 3;
+  top: -20px;
+  left: 50%;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  transform: translateX(-50%);
+  place-items: center;
+  border: 1px solid #b8ddc5;
+  border-radius: 50%;
+  background: #fff;
+  color: #118f4b;
+  box-shadow: 0 4px 13px rgba(18, 75, 45, .2);
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.liveVehiclePanelToggle:hover {
+  transform: translate(-50%, -2px);
+  border-color: #8fc9a2;
+  background: #eef7f0;
+  color: #087a3d;
+  box-shadow: 0 6px 16px rgba(18, 75, 45, .24);
+}
+.liveVehiclePanelToggle:focus-visible { outline: 2px solid #159447; outline-offset: 2px; }
+.liveVehiclePanelToggle svg { width: 18px; height: 18px; stroke-width: 2.3; }
+.liveVehiclePanel .liveVehiclePanelActions > .liveVehiclePanelToggle {
+  position: absolute !important;
+  top: 0 !important;
+  left: 50% !important;
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  transform: translate(-50%, -100%) !important;
+  border: 1px solid #b8ddc5 !important;
+  border-radius: 24px 24px 0 0 !important;
+  border-bottom: 0 !important;
+  background: #eef7f0 !important;
+  color: #118f4b !important;
+  box-shadow: 0 3px 10px rgba(18, 75, 45, .18) !important;
+}
+.liveVehiclePanel .liveVehiclePanelActions > .liveVehiclePanelToggle:hover {
+  transform: translate(-50%, calc(-100% - 1px)) !important;
+  background: #e1f2e5 !important;
+}
+.liveVehiclePanelStatus.status-idle { border-radius: 6px !important; }
+.liveVehiclePanel .liveVehiclePanelActions { position: static !important; }
+.liveVehiclePanelBody {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transition: grid-template-rows .38s cubic-bezier(.2,.75,.3,1), opacity .24s ease;
+}
+.liveVehiclePanelBody.isCollapsed {
+  grid-template-rows: minmax(0, 0fr);
+  opacity: 0;
+  pointer-events: none;
+}
+.liveVehiclePanelBody > .liveVehiclePanelGrid { min-height: 0; }
+/* A brief entrance keeps the full vehicle popup easy to follow. */
+@keyframes vehiclePopupIn {
+  from { opacity: 0; transform: translateY(9px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.liveVehiclePanel,
+.mapVehiclePopupOverlay {
+  animation: vehiclePopupIn .38s cubic-bezier(.2,.75,.3,1) both;
+}
