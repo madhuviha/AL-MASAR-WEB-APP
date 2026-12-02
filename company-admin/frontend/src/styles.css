@@ -957,3 +957,9 @@ body.dark .invihaVehiclePopup {
   background: #fee2e2 !important;
   color: #991b1b !important;
 }
+
+
+/* Keep the popup header white; status color stays confined to its pill. */
+.invihaVehiclePopup .mapVehiclePopupHead {
+  background: var(--vehicle-popup-bg);
+}
