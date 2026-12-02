@@ -483,3 +483,71 @@
 .statusDonut{animation:dashboardPieReveal .85s cubic-bezier(.2,.75,.25,1) both}
 @keyframes dashboardPieReveal{from{clip-path:circle(0 at 50% 50%);transform:scale(.82);opacity:.35}to{clip-path:circle(72% at 50% 50%);transform:scale(1);opacity:1}}
 @media(prefers-reduced-motion:reduce){.statusDonut{animation:none!important}}
+
+/* Approved vehicle map popup: simple white rows and black medium-weight text. */
+.invihaVehiclePopup .leaflet-popup-content-wrapper,
+.invihaVehiclePopup .leaflet-popup-tip {
+  background: #fff;
+}
+.invihaVehiclePopup .leaflet-popup-content-wrapper {
+  border-radius: 10px;
+  padding: 0;
+}
+.invihaVehiclePopup .leaflet-popup-content {
+  margin: 0;
+  width: min(315px, calc(100vw - 48px)) !important;
+}
+.mapVehiclePopup {
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 12px 18px;
+  background: #fff;
+  color: #111;
+  font-weight: 500;
+}
+.mapVehiclePopupHead {
+  background: #fff;
+}
+.mapVehiclePopupHead strong,
+.mapVehiclePopupHead small,
+.mapStatusBadge,
+.mapVehiclePopupGrid small,
+.mapVehiclePopupGrid b,
+.mapVehiclePopupLocation {
+  color: #111;
+  font-weight: 500;
+}
+.mapVehiclePopupGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 0;
+}
+.mapVehiclePopupGrid > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 46px;
+  padding: 9px 0;
+  background: #fff;
+  border: 0;
+  border-bottom: 1px solid #e7e9ec;
+  border-radius: 0;
+}
+.mapVehiclePopupGrid small,
+.mapVehiclePopupGrid b {
+  font-size: 13px;
+}
+.mapVehiclePopupGrid b {
+  margin-top: 0;
+  text-align: right;
+}
+.mapVehiclePopupLocation {
+  padding: 10px 0 2px;
+  background: #fff;
+  font-size: 12px;
+}
+.mapStatusBadge {
+  font-size: 10px;
+}
